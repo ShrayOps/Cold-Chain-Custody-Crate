@@ -157,7 +157,3 @@ The records are **tamper-evident**, not tamper-proof. The cloud does not check t
 ## Team
 
 Shreyash Agarwal, Inesa Avagyan, Ali Layan Thohir, Syed Abdullah Bin Zarrar Naqvi, Asher Atubra. Middlesex University Dubai, CST2590.
-
-## Licence
-
-MIT. See `LICENSE`.
