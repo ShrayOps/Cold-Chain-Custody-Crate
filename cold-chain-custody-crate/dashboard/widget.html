@@ -1,0 +1,78 @@
+<div class="crate-page">
+  <header class="crate-header">
+    <div class="brand"><div class="brand-icon"><tb-icon>mdi:cube-outline</tb-icon></div><div><div class="eyebrow">Cold chain / Monitor</div><h1>{{ deviceName || 'Crate-01' }}</h1><p>Environmental conditions and asset security</p></div></div>
+    <div class="header-status"><span class="status" [class.status-live]="online"><i></i>{{ connectionLabel }}</span><span class="muted">Last telemetry: {{ lastUpdateText }}</span></div>
+  </header>
+  <section class="summary" aria-label="Overview">
+    <article class="panel summary-card" [class.alert-border]="severity === 'critical'">
+      <div class="label"><tb-icon>{{ severityIcon }}</tb-icon> Operational status</div>
+      <strong [class.danger]="severity === 'critical'" [class.warning]="severity === 'warning'" [class.good]="severity === 'normal'">{{ severityLabel }}</strong>
+      <p>{{ severityDetail }}</p><small>{{ activeAlerts }} current alerts · {{ freshSensorCount }}/5 fresh sensors</small>
+    </article>
+    <article class="panel summary-card"><div class="label"><tb-icon>mdi:map-marker-outline</tb-icon> Location</div><strong class="coordinates">{{ gpsValid ? (lat | number:'1.5-5') + ', ' + (lon | number:'1.5-5') : 'Unavailable' }}</strong><p>{{ gpsValid ? (gpsFresh ? 'Recent reported coordinates' : 'Last known coordinates') : 'Awaiting GPS telemetry' }}</p></article>
+    <article class="panel summary-card"><div class="label"><tb-icon>mdi:shield-outline</tb-icon> Packet authentication</div><strong>HMAC-SHA256</strong><p>Verification result not supplied by telemetry.</p></article>
+  </section>
+  <section class="dashboard-section" aria-labelledby="control-heading">
+    <div class="section-heading"><div><h2 id="control-heading">Device controls</h2><p>Independent manual commands for the crate.</p></div></div>
+    <div class="control-grid">
+      @for (control of controls; track control.key) {
+        <article class="panel control-card">
+          <div class="control-top"><div class="control-icon"><tb-icon>{{ control.icon }}</tb-icon></div><div class="control-title"><h3>{{ control.label }}</h3><p>Reported state: <strong [class.good]="control.confirmed && control.state === 'On'">{{ control.state }}</strong></p></div></div>
+          <div class="control-buttons"><button class="primary-btn" type="button" (click)="sendActuator(control.key, true)" [disabled]="!control.ready" [attr.aria-label]="'Enable ' + control.label"><tb-icon>mdi:power</tb-icon>Enable {{ control.key }}</button><button class="secondary-btn" type="button" (click)="sendActuator(control.key, false)" [disabled]="!control.ready">Disable</button></div>
+          <p class="control-message" aria-live="polite">{{ control.busy ? 'Waiting for device response…' : control.message }}</p>
+        </article>
+      }
+    </div><p class="fineprint">{{ controlHint }}</p>
+  </section>
+  <section class="dashboard-section" aria-labelledby="sensor-heading">
+    <div class="section-heading"><div><h2 id="sensor-heading">Current readings</h2><p>Latest device values and operating limits.</p></div><span class="muted">{{ freshSensorCount }}/5 fresh</span></div>
+    <div class="sensor-grid">
+      @for (sensor of sensors; track sensor.key) {
+        <article class="panel sensor-card" [class.alert-border]="sensor.alert && sensor.fresh" [class.stale-card]="!sensor.fresh">
+          <div class="sensor-top"><tb-icon>{{ sensor.icon }}</tb-icon><span>{{ sensor.label }}</span></div>
+          <div class="reading" [class.danger]="sensor.alert && sensor.fresh">{{ sensor.value != null ? (sensor.value | number:sensor.format) : '—' }} <small>{{ sensor.unit }}</small></div>
+          <div class="sensor-meta"><span class="status-text" [class.danger]="sensor.alert && sensor.fresh" [class.warning]="sensor.alert && !sensor.fresh" [class.good]="sensor.fresh && !sensor.alert">{{ sensor.status }}</span><span>{{ sensor.age }}</span></div>
+          <div class="sensor-limit">{{ sensor.limit !== null ? sensor.limitLabel : sensor.meta }}</div>
+        </article>
+      }
+    </div>
+    <div class="security-grid">
+      @for (item of securityCards; track item.key) {
+        <article class="panel security-card" [class.alert-border]="item.tone === 'critical'"><div class="label"><tb-icon>{{ item.headerIcon }}</tb-icon>{{ item.label }}</div><strong [class.danger]="item.tone === 'critical'" [class.warning]="item.tone === 'warning'">{{ item.value }}</strong><p>{{ item.description }}</p><small>{{ item.detailLabel }}: {{ item.detail }}</small></article>
+      }
+    </div>
+  </section>
+  <section class="dashboard-section" aria-labelledby="graph-heading">
+    <div class="section-heading"><div><h2 id="graph-heading">Telemetry history</h2><p>Individual charts for all reported data fields.</p></div><div class="graph-toolbar"><div class="segments" role="group" aria-label="History time range">@for (range of graphRanges; track range) {<button type="button" [class.selected]="graphRange === range" [attr.aria-pressed]="graphRange === range" (click)="setGraphRange(range)">{{ range }}</button>}</div><button type="button" class="secondary-btn" (click)="refreshHistory()" [disabled]="historyLoading" aria-label="Refresh historical data"><tb-icon>mdi:refresh</tb-icon> Refresh</button></div></div>
+    <p class="fineprint" aria-live="polite">{{ historyLoading ? 'Loading stored readings…' : historyMessage }}</p>
+    <div class="graph-grid">
+      @for (graph of graphs; track graph.key) {
+        <article class="panel graph-card" [style.--series]="graph.color">
+          <div class="graph-header"><div><h3>{{ graph.label }}</h3><p>{{ graph.sessionOnly ? 'Attribute observations only' : graph.count + ' readings' }}{{ graph.limited ? ' · capped' : '' }}</p></div><div class="graph-value">{{ graph.latestText }} <small>{{ graph.unit }}</small></div></div>
+          @if (graph.count > 0) {
+            <svg viewBox="0 0 490 172" role="img" [attr.aria-label]="graph.label + ', ' + graph.count + ' samples in selected time range'" class="history-plot">
+              @for (tick of graph.ticks; track $index) {<line x1="68" x2="468" [attr.y1]="tick.y" [attr.y2]="tick.y" class="plot-grid"></line><text x="60" [attr.y]="tick.y + 4" text-anchor="end" class="plot-text">{{ tick.label }}</text>}
+              @for (tick of graph.timeTicks; track $index) {<line [attr.x1]="tick.x" [attr.x2]="tick.x" y1="14" y2="142" class="plot-grid plot-grid-vertical"></line><text [attr.x]="tick.x" y="162" [attr.text-anchor]="$first ? 'start' : $last ? 'end' : 'middle'" class="plot-text">{{ tick.label }}</text>}
+              @if (graph.limitY !== null) {<line x1="68" x2="468" [attr.y1]="graph.limitY" [attr.y2]="graph.limitY" class="plot-limit"></line>}
+              <path [attr.d]="graph.path" class="plot-line"></path>
+              @for (dot of graph.dots; track $index) {<circle [attr.cx]="dot.x" [attr.cy]="dot.y" r="2.5" class="plot-dot"></circle>}
+            </svg>
+          } @else {<div class="graph-empty"><tb-icon>mdi:chart-line</tb-icon><span>No readings in this time range</span></div>}
+          <div class="graph-footer"><span><i class="series-dot"></i>{{ graph.sessionOnly ? 'Observed attribute' : 'Recorded values' }}</span>@if (graph.limit != null) {<span><i class="limit-dash"></i>Limit {{ graph.limit }}{{ graph.unit }}</span>}</div>
+        </article>
+      }
+    </div>
+  </section>
+  <section class="dashboard-section" aria-labelledby="events-heading">
+    <div class="section-heading"><div><h2 id="events-heading">Activity</h2><p>Observed during this dashboard session.</p></div></div>
+    <div class="operations-grid">
+      <article class="panel"><h3>Session diagnostics</h3><div class="session-metrics"><div><span>Latest telemetry</span><strong>{{ lastUpdateText }}</strong></div><div><span>Sequence observations</span><strong>{{ packetCount }}</strong></div><div><span>Sequence values not observed</span><strong>{{ sequenceGaps }}</strong></div><div><span>Observed breach duration</span><strong>{{ breachDuration }}</strong></div><div><span>Dashboard session</span><strong>{{ sessionDuration }}</strong></div></div></article>
+      <article class="panel"><div class="events-header"><h3>Event log</h3><div class="segments" role="group" aria-label="Filter events">@for (filter of eventFilters; track filter.key) {<button type="button" [class.selected]="eventFilter === filter.key" [attr.aria-pressed]="eventFilter === filter.key" (click)="setEventFilter(filter.key)">{{ filter.label }}</button>}</div></div><div class="event-list">@for (event of visibleEvents; track event.id) {<div class="event-row"><tb-icon [class.danger]="event.level === 'critical'" [class.warning]="event.level === 'warning'" [class.good]="event.level === 'success'">{{ event.icon }}</tb-icon><div><strong>{{ event.title }}</strong><p>{{ event.detail }}</p></div><time>{{ event.time }}</time></div>} @empty {<p class="empty-state">No events match this filter.</p>}</div></article>
+    </div>
+  </section>
+  <section class="dashboard-section" aria-labelledby="map-heading">
+    <div class="section-heading"><div><h2 id="map-heading">Map &amp; alarms</h2><p>Existing ThingsBoard widgets and historical view.</p></div><button type="button" class="secondary-btn" [attr.aria-expanded]="showLegacy" (click)="toggleLegacy()">{{ showLegacy ? 'Hide' : 'Show' }} widgets</button></div>
+    @if (showLegacy) {<div class="crate-embed-wrapper"><div class="tb-ai-shared-range tb-ai-shared-range--embed" data-tb-ai-time-range="overview_analytics"></div><tb-dashboard-state [ctx]="ctx" stateId="overview_analytics" [syncParentStateParams]="true"></tb-dashboard-state></div>}
+  </section>
+  <footer class="crate-footer"><span>Crate monitor / Cold-chain telemetry</span><span>V4.0 · {{ connectionLabel }}</span></footer>
+</div>
